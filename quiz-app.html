@@ -523,7 +523,7 @@
     <div class="eyebrow">Teacher access</div>
     <h1 id="pin-gate-title">Enter PIN</h1>
     <p class="sub">This just keeps students from browsing the setup and results pages.</p>
-    <input type="password" id="pin-input" placeholder="4-digit PIN" inputmode="numeric" maxlength="8" style="margin-top:18px;">
+    <input type="password" id="pin-input" placeholder="Enter PIN" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="margin-top:18px;">
     <div class="status-msg err" id="pin-status"></div>
     <div class="row" style="margin-top:18px;">
       <button class="btn ghost" id="btn-pin-cancel">Cancel</button>
@@ -601,9 +601,16 @@ D) Saturn"></textarea>
     <div class="status-msg" id="setup-status"></div>
     <div id="preview-wrap"></div>
 
+    <div style="margin-top:26px; padding-top:20px; border-top:1px solid var(--line);">
+      <p class="field-hint" style="margin-bottom:10px;">Done reviewing? Your changes aren't live for students until you save.</p>
+      <button class="btn full" id="btn-save-quiz-bottom">Save quiz</button>
+      <div class="status-msg" id="setup-status-bottom"></div>
+    </div>
+
     <div style="margin-top:32px; padding-top:20px; border-top:1px solid var(--line);">
       <label for="pin-change">Change teacher PIN</label>
-      <input type="text" id="pin-change" placeholder="New PIN">
+      <input type="text" id="pin-change" placeholder="New PIN" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <p class="field-hint">Letters, numbers, and symbols are all allowed, at any length. PINs are case-sensitive ("Ab12" and "ab12" are different).</p>
       <button class="btn ghost small" id="btn-save-pin" style="margin-top:12px;">Update PIN</button>
       <div class="status-msg" id="pin-change-status"></div>
     </div>
@@ -754,7 +761,8 @@ async function storeGet(key){
   try{
     const res = await fetch(`${BACKEND_URL}?action=get&key=${encodeURIComponent(key)}`);
     const data = await res.json();
-    return data.value || null;
+    if (data.value === null || data.value === undefined || data.value === '') return null;
+    return String(data.value);
   }catch(e){ return null; }
 }
 async function storeSet(key, value){
@@ -1345,8 +1353,8 @@ document.getElementById('btn-admin-reset-confirm').addEventListener('click', con
 adminKeyInput.addEventListener('keydown', e => { if (e.key === 'Enter') confirmAdminReset(); });
 
 async function submitPin(){
-  const storedPin = (await storeGet(pinKey(currentSlug))) || DEFAULT_PIN;
-  if (pinInput.value === storedPin){
+  const storedPin = String((await storeGet(pinKey(currentSlug))) || DEFAULT_PIN).trim();
+  if (pinInput.value.trim() === storedPin){
     overlayPin.classList.add('hidden');
     openTeacherPanel();
   } else {
@@ -1546,19 +1554,27 @@ document.getElementById('preview-wrap').addEventListener('click', (e) => {
   renderQuestionPreview();
 });
 
-document.getElementById('btn-save-quiz').addEventListener('click', async () => {
-  const statusEl = document.getElementById('setup-status');
+function setSetupStatus(msg, cls){
+  ['setup-status', 'setup-status-bottom'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el){ el.textContent = msg; el.className = cls; }
+  });
+}
+
+async function saveQuiz(){
+  const saveButtons = [document.getElementById('btn-save-quiz'), document.getElementById('btn-save-quiz-bottom')];
   const gradeLevel = document.getElementById('grade-level-select').value;
   if (!gradeLevel){
-    statusEl.textContent = "Please select a Grade Level before saving — this is what lets students filter to their own grade.";
-    statusEl.className = "status-msg err";
+    setSetupStatus("Please select a Grade Level (near the top of this page) before saving — this is what lets students filter to their own grade.", "status-msg err");
+    const gl = document.getElementById('grade-level-select');
+    gl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    gl.focus();
     return;
   }
   const text = document.getElementById('questions-input').value;
   const { questions, warnings } = parseQuestions(text);
   if (questions.length === 0){
-    statusEl.textContent = "No valid questions found — check the format and try again.";
-    statusEl.className = "status-msg err";
+    setSetupStatus("No valid questions found — check the format and try again.", "status-msg err");
     return;
   }
   questions.forEach((q, i) => {
@@ -1577,18 +1593,20 @@ document.getElementById('btn-save-quiz').addEventListener('click', async () => {
     rawText: text,
     updatedAt: new Date().toISOString()
   };
-  statusEl.textContent = "Saving...";
-  statusEl.className = "status-msg info";
+  setSetupStatus("Saving...", "status-msg info");
+  saveButtons.forEach(b => { if (b) b.disabled = true; });
   const ok = await storeSet(metaKey(currentSlug), JSON.stringify(meta));
   if (ok) await addTeacherToRegistry(currentSlug, currentTeacherLabel, gradeLevel);
+  saveButtons.forEach(b => { if (b) b.disabled = false; });
   if (ok){
-    statusEl.textContent = `Saved ${questions.length} question(s)${warnings.length ? ' (with warnings above)' : ''}. Students will see this the next time they open the page.`;
-    statusEl.className = "status-msg ok";
+    setSetupStatus(`Saved ${questions.length} question(s)${warnings.length ? ' (with warnings above)' : ''}. Students will see this the next time they open the page.`, "status-msg ok");
   } else {
-    statusEl.textContent = "Couldn't save — please try again.";
-    statusEl.className = "status-msg err";
+    setSetupStatus("Couldn't save — please try again.", "status-msg err");
   }
-});
+}
+
+document.getElementById('btn-save-quiz').addEventListener('click', saveQuiz);
+document.getElementById('btn-save-quiz-bottom').addEventListener('click', saveQuiz);
 
 document.getElementById('btn-save-pin').addEventListener('click', async () => {
   const statusEl = document.getElementById('pin-change-status');
