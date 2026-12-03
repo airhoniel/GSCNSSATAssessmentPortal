@@ -186,7 +186,27 @@
     font-size:12px; font-weight:700; flex-shrink:0;
   }
   .option.selected .letter{ border-color:var(--gold); color:var(--gold); }
-  .quiz-footer{ display:flex; justify-content:flex-end; margin-top:26px; }
+  .quiz-footer{ display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:26px; }
+  .quiz-footer #btn-next{ margin-left:auto; }
+  .item-nav{ display:flex; flex-wrap:wrap; gap:6px; margin:-8px 0 22px; }
+  .nav-btn{
+    min-width:34px; height:34px; padding:0 6px; border-radius:8px;
+    border:1.5px solid var(--line); background:transparent; color:var(--chalk-dim);
+    font-family:'Inter', sans-serif; font-weight:600; font-size:12.5px; cursor:pointer;
+    transition: background .12s ease, border-color .12s ease;
+  }
+  .nav-btn:hover:not(:disabled){ border-color: var(--gold); }
+  .nav-btn:disabled{ cursor:default; }
+  .nav-btn.answered{ background: rgba(232,178,61,0.18); border-color: var(--gold); color: var(--chalk); }
+  .nav-btn.locked{ border-style:dashed; opacity:0.6; }
+  .nav-btn.current{ box-shadow: 0 0 0 2px var(--gold); color: var(--chalk); }
+  .item-notice{ margin-top:14px; font-size:13px; color:var(--coral); text-align:center; }
+  .check-row{
+    display:flex; align-items:center; gap:10px; margin:20px 0 0;
+    font-size:14px; color:var(--chalk); font-weight:500; cursor:pointer;
+  }
+  .check-row input{ width:18px; height:18px; flex-shrink:0; accent-color: var(--gold); }
+  .submit-blanks{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
 
   .score-ring-wrap{ display:flex; justify-content:center; margin:14px 0 22px; }
   .score-big{ font-family:'Fredoka', sans-serif; font-size:52px; font-weight:700; color:var(--gold); text-align:center; }
@@ -432,9 +452,10 @@
     <ul>
       <li>Pick your <b>teacher &amp; subject</b>, enter your <b>full name</b>, and pick your <b>Grade &amp; Section</b> from the dropdown, then tap <b>Start Quiz</b>.</li>
       <li>You'll need the <b>class access code</b> given by your subject teacher to unlock the quiz — without it, you can't proceed.</li>
-      <li>Each question has a countdown timer shown in the ring at the top right. Watch it — it doesn't pause.</li>
-      <li>Tap an answer choice to select it — you can change your mind and tap a different choice as many times as you like. Your answer only becomes final when you tap <b>Next</b> or the timer runs out. You won't see if it's right or wrong until you finish the whole quiz and see your final score.</li>
-      <li>If the timer runs out before you select an answer, that question is automatically marked <b>wrong</b>, and the quiz moves on to the next question.</li>
+      <li id="instr-timer"></li>
+      <li id="instr-answer"></li>
+      <li id="instr-expire"></li>
+      <li id="instr-resume"></li>
       <li>You can only take each quiz <b>once</b>, so make sure you're ready before you tap Start Quiz.</li>
       <li>The quiz opens in <b>full-screen mode</b>, and switching tabs/apps or exiting full-screen during the quiz is recorded and visible to your teacher.</li>
     </ul>
@@ -468,7 +489,6 @@
     <div style="flex:1;">
       <div class="progress-label" id="progress-label">Question 1 of 5</div>
       <div class="progress-track"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
-      <div class="progress-dots" id="progress-dots"></div>
     </div>
     <div class="timer-ring" id="timer-ring">
       <svg width="58" height="58">
@@ -478,10 +498,15 @@
       <div class="timer-num" id="timer-num">30</div>
     </div>
   </div>
+  <div class="item-nav" id="item-nav"></div>
   <div class="question" id="question-text">Question text</div>
   <div id="question-image-wrap" class="hidden"></div>
   <div class="options" id="options-wrap"></div>
-  <div class="quiz-footer"><button class="btn" id="btn-next" disabled>Next</button></div>
+  <div class="item-notice hidden" id="item-notice"></div>
+  <div class="quiz-footer">
+    <button class="btn ghost" id="btn-prev">Previous</button>
+    <button class="btn" id="btn-next">Next</button>
+  </div>
 </div>
 
 <!-- ============ SCREEN 3: RESULTS ============ -->
@@ -499,6 +524,32 @@
   <div class="result-row"><span>Grade &amp; Section</span><span id="res-grade">—</span></div>
   <div class="result-row"><span>Score</span><span id="res-score">—</span></div>
   <div class="status-msg" id="save-status"></div>
+</div>
+
+<!-- ============ SUBMIT CONFIRMATION ============ -->
+<div class="overlay hidden" id="overlay-submit">
+  <div class="card">
+    <div class="eyebrow">Ready to submit?</div>
+    <h1 style="font-size:24px;">Submit your answers</h1>
+    <p class="sub" id="submit-msg"></p>
+    <div class="field-hint" id="submit-blanks-label"></div>
+    <div class="submit-blanks" id="submit-blanks"></div>
+    <div class="row" style="margin-top:22px;">
+      <button class="btn ghost" id="btn-submit-cancel">Keep reviewing</button>
+      <button class="btn" id="btn-submit-confirm">Submit</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ RESUME AFTER REFRESH ============ -->
+<div class="overlay hidden" id="overlay-resume">
+  <div class="card" style="text-align:center;">
+    <div class="eyebrow">Quiz in progress</div>
+    <h1 style="font-size:24px;" id="resume-title">Resuming your quiz...</h1>
+    <p class="sub" id="resume-msg">Please wait a moment.</p>
+    <button class="btn full hidden" id="btn-resume">Resume quiz</button>
+    <button class="btn full ghost hidden" id="btn-resume-retry">Try again</button>
+  </div>
 </div>
 
 <!-- ============ TEACHER CLASS SELECT ============ -->
@@ -568,6 +619,12 @@
 
     <label for="time-per-q">Seconds per question</label>
     <input type="number" id="time-per-q" value="30" min="5" max="300">
+
+    <label class="check-row" for="allow-back-input">
+      <input type="checkbox" id="allow-back-input" checked>
+      Allow students to go back and change answers on earlier items
+    </label>
+    <p class="field-hint">ON: students can move between items and change answers until they submit; each item keeps its own remaining time. OFF: each item locks when the student taps Next, and they can't return to it.</p>
 
     <label for="access-code-input">Class access code (optional)</label>
     <input type="text" id="access-code-input" placeholder="e.g. MATH12A — leave blank for no code required" autocomplete="off">
@@ -654,10 +711,6 @@ let quizMeta = null;
 let student = { name: "", grade: "", section: "", startTime: "" };
 let currentIndex = 0;
 let score = 0;
-let timerInterval = null;
-let timeLeft = 30;
-let answered = false;
-let selectedOptionIndex = -1;
 let TIME_PER_QUESTION = 30;
 
 const RADIUS = 24;
@@ -682,19 +735,22 @@ function shuffleArray(arr){
   }
   return a;
 }
-function buildShuffledQuestions(questions){
-  const tagged = questions.map((q, idx) => Object.assign({}, q, { _origIndex: idx }));
-  const qOrder = shuffleArray(tagged);
-  return qOrder.map(q => {
-    const optOrder = shuffleArray(q.options.map((_, i) => i));
-    const options = optOrder.map(i => q.options[i]);
-    const correct = optOrder.indexOf(q.correct);
-    return { question: q.question, options, correct, image: q.image || null, timeLimit: q.timeLimit || null, originalIndex: q._origIndex };
+// The shuffle is stored as a small "spec" (question order + option order per question)
+// so a refreshed page can rebuild the exact same quiz for the student.
+function buildShuffleSpec(questions){
+  const order = shuffleArray(questions.map((_, i) => i));
+  return order.map(oi => ({ o: oi, p: shuffleArray(questions[oi].options.map((_, i) => i)) }));
+}
+function materializeQuestions(spec, questions){
+  return spec.map(s => {
+    const q = questions[s.o];
+    const options = s.p.map(i => q.options[i]);
+    const correct = s.p.indexOf(q.correct);
+    return { question: q.question, options, correct, image: q.image || null, timeLimit: q.timeLimit || null, originalIndex: s.o };
   });
 }
 let activeQuestions = [];
 let answerLog = [];
-let tabSwitchCount = 0;
 let quizInProgress = false;
 
 function requestQuizFullscreen(){
@@ -714,20 +770,63 @@ function exitQuizFullscreen(){
   }catch(e){ /* non-fatal */ }
 }
 
+// ---- Leave tracking: tab/app switches, full-screen exits, and page refreshes ----
+let leaveCount = 0;        // how many separate times the student left
+let totalAwayMs = 0;       // total time the page was hidden
+let leaveLog = [];         // [{ t: ISO time, item: question number (teacher's order), type, ms }]
+let awayStart = null;
+let currentLeaveEvent = null;
+let lastLeaveAt = 0;
+
+function resetLeaveTracking(){
+  leaveCount = 0; totalAwayMs = 0; leaveLog = [];
+  awayStart = null; currentLeaveEvent = null; lastLeaveAt = 0;
+}
+function registerLeave(type){
+  if (!quizInProgress) return;
+  const now = Date.now();
+  const q = activeQuestions[currentIndex];
+  const itemNo = q ? q.originalIndex + 1 : 0;
+  // One real "leave" can fire two browser events (tab hidden + full-screen exit) a moment apart.
+  // Merge those so it is counted once.
+  const merge = currentLeaveEvent && ((now - lastLeaveAt) < 1500 || (type === 'fullscreen' && document.hidden));
+  if (merge){
+    if (type === 'tab') currentLeaveEvent.type = 'tab';
+  } else {
+    leaveCount++;
+    currentLeaveEvent = { t: new Date(now).toISOString(), item: itemNo, type: type, ms: 0 };
+    leaveLog.push(currentLeaveEvent);
+  }
+  lastLeaveAt = now;
+  if (type === 'tab' && awayStart === null) awayStart = now;
+  persistProgress(true);
+}
+function endAway(){
+  if (awayStart === null) return;
+  const ms = Date.now() - awayStart;
+  awayStart = null;
+  totalAwayMs += ms;
+  if (currentLeaveEvent) currentLeaveEvent.ms = (currentLeaveEvent.ms || 0) + ms;
+  persistProgress(true);
+}
+
 document.addEventListener('visibilitychange', () => {
-  if (quizInProgress && document.hidden){
-    tabSwitchCount++;
+  if (!quizInProgress) return;
+  if (document.hidden){
+    registerLeave('tab');
+  } else {
+    endAway();
+    tick(); // catch the clock up right away on return
   }
 });
 ['fullscreenchange', 'webkitfullscreenchange', 'msfullscreenchange'].forEach(evt => {
   document.addEventListener(evt, () => {
     const isFs = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
     if (quizInProgress && !isFs){
-      tabSwitchCount++;
+      registerLeave('fullscreen');
     }
   });
 });
-let currentQuestionTime = 30;
 const SCREEN_IDS = ['screen-info', 'screen-quiz', 'screen-results', 'screen-teacher'];
 function showScreen(id){
   SCREEN_IDS.forEach(sid => {
@@ -742,6 +841,20 @@ function showScreen(id){
       el.classList.add('hidden');
     }
   });
+}
+
+function formatDuration(ms){
+  const total = Math.round((ms || 0) / 1000);
+  if (total < 60) return total + 's';
+  return Math.floor(total / 60) + 'm ' + (total % 60) + 's';
+}
+function leaveDetailsText(r){
+  const labels = { tab: 'left the page', fullscreen: 'exited full-screen', refresh: 'refreshed the page' };
+  return (r.leaveLog || []).map(e => {
+    const where = e.item ? 'Q' + e.item + ': ' : '';
+    const dur = (e.ms || 0) >= 1000 ? ' (' + formatDuration(e.ms) + ')' : '';
+    return where + (labels[e.type] || e.type) + dur;
+  }).join('; ');
 }
 
 function escapeHtml(str){
@@ -959,6 +1072,7 @@ async function loadStudentQuiz(slug){
 
   document.getElementById('quiz-title-display').textContent = quizMeta.title || "Quiz Sign-In";
   TIME_PER_QUESTION = quizMeta.timePerQuestion || 30;
+  renderInstructions(quizMeta.allowBack !== false);
 
   const sectionSelect = document.getElementById('stu-section');
   sectionSelect.innerHTML = '<option value="">Select your grade &amp; section</option>';
@@ -1077,13 +1191,19 @@ btnStart.addEventListener('click', async () => {
   student.sectionCombo = sectionCombo;
   student.startTime = new Date().toISOString();
 
-  activeQuestions = buildShuffledQuestions(quizMeta.questions);
+  shuffleSpec = buildShuffleSpec(quizMeta.questions);
+  activeQuestions = materializeQuestions(shuffleSpec, quizMeta.questions);
+  allowBack = quizMeta.allowBack !== false;
+  initItemStates();
+  resetLeaveTracking();
+  score = 0;
   answerLog = [];
-  tabSwitchCount = 0;
+  currentIndex = 0;
   quizInProgress = true;
 
   showScreen('screen-quiz');
-  showQuestion(0);
+  showItem(0);
+  startTicking();
 });
 
 const questionText = document.getElementById('question-text');
@@ -1094,35 +1214,147 @@ const timerNum = document.getElementById('timer-num');
 const timerFg = document.getElementById('timer-fg');
 const timerRing = document.getElementById('timer-ring');
 const btnNext = document.getElementById('btn-next');
+const btnPrev = document.getElementById('btn-prev');
+const itemNav = document.getElementById('item-nav');
 timerFg.style.strokeDasharray = CIRC;
 
-function showQuestion(index){
+// ===================== QUIZ ENGINE =====================
+// Free navigation between items. Every item keeps its own saved clock and only the item on
+// screen is running. Time is measured against the real clock, so a throttled or background
+// tab can't gain extra time, and progress is saved in the browser so a refresh can resume.
+const PROGRESS_KEY = 'gscnssat_quiz_progress_v1';
+const SEEN_KEY = 'gscnssat_quiz_seen_v1';   // tiny "last seen alive" timestamp, so time away is measured accurately
+const PROGRESS_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+
+let itemStates = [];     // per item: { sel, leftMs, spentMs, locked }
+let shuffleSpec = [];
+let allowBack = true;
+let tickTimer = null;
+let lastTickAt = 0;
+let lastPersistAt = 0;
+let advanceTimer = null;
+let pendingResume = null;
+
+function limitMsFor(q){ return (q.timeLimit || TIME_PER_QUESTION) * 1000; }
+function initItemStates(){
+  itemStates = activeQuestions.map(q => ({ sel: -1, leftMs: limitMsFor(q), spentMs: 0, locked: false }));
+}
+function answeredCount(){ return itemStates.filter(s => s.sel >= 0).length; }
+// Locked items (time ran out) can't be revisited, so the clock is always running on an open item.
+function prevOpenItem(from){
+  for (let i = from - 1; i >= 0; i--) if (!itemStates[i].locked) return i;
+  return -1;
+}
+function nextOpenAfter(from){
+  for (let i = from + 1; i < itemStates.length; i++) if (!itemStates[i].locked) return i;
+  return -1;
+}
+
+function renderInstructions(allow){
+  const t = document.getElementById('instr-timer');
+  const a = document.getElementById('instr-answer');
+  const e = document.getElementById('instr-expire');
+  const r = document.getElementById('instr-resume');
+  if (!t || !a || !e || !r) return;
+  if (allow){
+    t.innerHTML = "Every item has its own countdown timer (top right). It only runs while you're on that item. If you move to another item, the time you have left is saved and picks up again when you come back.";
+    a.innerHTML = "Tap a choice to select it. You can change your answer on any item, and move around with <b>Previous</b>, <b>Next</b>, or the numbered buttons, until you tap <b>Submit</b> on the last item. You won't see if an answer is right or wrong until you finish and see your final score.";
+    e.innerHTML = "When an item's timer reaches zero, it locks with the answer you had selected. If you hadn't selected one, it is marked <b>wrong</b>.";
+  } else {
+    t.innerHTML = "Each item has a countdown timer shown in the ring at the top right. Watch it, because it doesn't pause.";
+    a.innerHTML = "Tap a choice to select it, and change your mind as many times as you like. Your answer becomes final when you tap <b>Next</b> or the timer runs out, and you can't go back to earlier items. You won't see if an answer is right or wrong until you finish and see your final score.";
+    e.innerHTML = "If the timer runs out before you select an answer, that item is automatically marked <b>wrong</b> and the quiz moves on.";
+  }
+  r.innerHTML = "If your page refreshes or closes by accident, open the link again and tap <b>Resume quiz</b>. The clock keeps running while you're away, and the time away is recorded.";
+}
+
+// ---- clock ----
+// Charges the time since the last check to the item on screen. Returns true if that item just ran out.
+function chargeTime(){
+  const now = Date.now();
+  const elapsed = Math.max(0, now - lastTickAt);
+  lastTickAt = now;
+  if (!quizInProgress) return false;
+  const st = itemStates[currentIndex];
+  if (!st || st.locked) return false;
+  const used = Math.min(elapsed, st.leftMs);
+  st.leftMs -= elapsed;
+  st.spentMs += used;
+  if (st.leftMs <= 0){
+    st.leftMs = 0;
+    st.locked = true;
+    return true;
+  }
+  return false;
+}
+function tick(){
+  if (!quizInProgress) return;
+  const expired = chargeTime();
+  if (expired) onItemExpired(); else updateTimerUI();
+  persistProgress(false);
+  try{ localStorage.setItem(SEEN_KEY, String(Date.now())); }catch(e){}
+}
+function startTicking(){
+  clearInterval(tickTimer);
+  lastTickAt = Date.now();
+  tickTimer = setInterval(tick, 250);
+}
+
+function updateTimerUI(){
+  const st = itemStates[currentIndex];
+  const q = activeQuestions[currentIndex];
+  if (!st || !q) return;
+  const limit = limitMsFor(q);
+  timerNum.textContent = Math.ceil(st.leftMs / 1000);
+  timerFg.style.strokeDashoffset = CIRC * (1 - st.leftMs / limit);
+  timerRing.classList.toggle('low', !st.locked && st.leftMs <= 10000);
+}
+
+// ---- screen ----
+function updateChrome(){
+  const n = activeQuestions.length;
+  const st = itemStates[currentIndex];
+  const done = answeredCount();
+  progressLabel.textContent = `Item ${currentIndex + 1} of ${n} · ${done} answered`;
+  progressFill.style.width = `${(done / n) * 100}%`;
+
+  itemNav.innerHTML = '';
+  itemStates.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'nav-btn' + (s.sel >= 0 ? ' answered' : '') + (s.locked ? ' locked' : '') + (i === currentIndex ? ' current' : '');
+    b.textContent = i + 1;
+    b.disabled = !allowBack || (s.locked && i !== currentIndex);
+    b.setAttribute('aria-label', `Item ${i + 1}, ${s.sel >= 0 ? 'answered' : 'not answered'}${s.locked ? ', locked' : ''}`);
+    b.addEventListener('click', () => navigateTo(i));
+    itemNav.appendChild(b);
+  });
+
+  const lastOpen = nextOpenAfter(currentIndex) === -1;
+  btnPrev.classList.toggle('hidden', !allowBack);
+  btnPrev.disabled = prevOpenItem(currentIndex) === -1;
+  btnNext.textContent = lastOpen ? 'Submit' : 'Next';
+  btnNext.disabled = allowBack ? false : !(st.sel >= 0 && !st.locked);
+
+  const notice = document.getElementById('item-notice');
+  if (st.locked){
+    notice.textContent = st.sel >= 0
+      ? "Time's up for this item. Your answer is locked."
+      : "Time's up for this item. It was left blank and is marked wrong.";
+    notice.classList.remove('hidden');
+  } else {
+    notice.classList.add('hidden');
+  }
+  updateTimerUI();
+}
+
+function showItem(index){
+  clearTimeout(advanceTimer);
   currentIndex = index;
-  answered = false;
-  selectedOptionIndex = -1;
   const q = activeQuestions[index];
-  const questionTime = q.timeLimit || TIME_PER_QUESTION;
-  currentQuestionTime = questionTime;
-  timeLeft = questionTime;
-  btnNext.disabled = true;
+  const st = itemStates[index];
 
   questionText.textContent = q.question;
-  progressLabel.textContent = `Question ${index + 1} of ${activeQuestions.length}`;
-  progressFill.style.width = `${(index / activeQuestions.length) * 100}%`;
-
-  const dotsWrap = document.getElementById('progress-dots');
-  if (activeQuestions.length <= 25){
-    let dotsHtml = '';
-    for (let i = 0; i < activeQuestions.length; i++){
-      const cls = i < index ? 'done' : (i === index ? 'current' : '');
-      dotsHtml += `<div class="progress-dot ${cls}"></div>`;
-    }
-    dotsWrap.innerHTML = dotsHtml;
-    dotsWrap.classList.remove('hidden');
-  } else {
-    dotsWrap.innerHTML = '';
-    dotsWrap.classList.add('hidden');
-  }
 
   const imgWrap = document.getElementById('question-image-wrap');
   if (q.image){
@@ -1137,68 +1369,313 @@ function showQuestion(index){
   const letters = ['A','B','C','D','E','F'];
   q.options.forEach((opt, i) => {
     const btn = document.createElement('button');
-    btn.className = 'option';
+    btn.className = 'option' + (st.sel === i ? ' selected' : '');
+    btn.disabled = st.locked;
+    if (st.locked) btn.style.cursor = 'default';
     btn.innerHTML = `<span class="letter">${letters[i] || (i+1)}</span><span>${escapeHtml(opt)}</span>`;
     btn.addEventListener('click', () => selectOption(i));
     optionsWrap.appendChild(btn);
   });
 
-  timerRing.classList.remove('low');
-  timerNum.textContent = timeLeft;
-  timerFg.style.strokeDashoffset = 0;
-  clearInterval(timerInterval);
-  timerInterval = setInterval(() => {
-    timeLeft--;
-    timerNum.textContent = timeLeft;
-    timerFg.style.strokeDashoffset = CIRC * (1 - timeLeft / questionTime);
-    if (timeLeft <= 10) timerRing.classList.add('low');
-    if (timeLeft <= 0){
-      clearInterval(timerInterval);
-      finalizeAnswer();
-      goNextAfterDelay();
-    }
-  }, 1000);
+  lastTickAt = Date.now();
+  updateChrome();
+  persistProgress(true);
 }
 
 function selectOption(i){
-  if (answered) return;
-  selectedOptionIndex = i;
-  const optionEls = optionsWrap.querySelectorAll('.option');
-  optionEls.forEach((el, idx) => {
-    el.classList.toggle('selected', idx === i);
+  const st = itemStates[currentIndex];
+  if (!quizInProgress || !st || st.locked) return;
+  st.sel = i;
+  optionsWrap.querySelectorAll('.option').forEach((el, idx) => el.classList.toggle('selected', idx === i));
+  updateChrome();
+  persistProgress(true);
+}
+
+// ---- moving around ----
+function findNextOpenItem(from){
+  const n = itemStates.length;
+  if (!allowBack) return from + 1 < n ? from + 1 : -1;
+  for (let k = 1; k <= n; k++){
+    const idx = (from + k) % n;
+    if (!itemStates[idx].locked) return idx;
+  }
+  return -1;
+}
+
+function onItemExpired(){
+  showItem(currentIndex); // redraw the item as locked
+  const next = findNextOpenItem(currentIndex);
+  if (next === -1){ finalizeAndSubmit(); return; }
+  advanceTimer = setTimeout(() => { if (quizInProgress) showItem(next); }, 900);
+}
+
+function navigateTo(idx){
+  if (!quizInProgress || !allowBack || idx === currentIndex) return;
+  if (!itemStates[idx] || itemStates[idx].locked) return;
+  const expired = chargeTime();
+  if (expired){
+    onItemExpired();
+    if (!quizInProgress) return;
+  }
+  showItem(idx);
+}
+
+function goPrev(){
+  if (!quizInProgress || !allowBack) return;
+  const prev = prevOpenItem(currentIndex);
+  if (prev === -1) return;
+  navigateTo(prev);
+}
+
+function goNext(){
+  if (!quizInProgress) return;
+  const expired = chargeTime();
+  if (expired){ onItemExpired(); return; }
+  const nxt = nextOpenAfter(currentIndex);
+  if (nxt === -1){ openSubmitPanel(); return; }
+  if (!allowBack){
+    const st = itemStates[currentIndex];
+    if (st.sel < 0) return;
+    st.locked = true;
+  }
+  showItem(nxt);
+}
+
+// ---- submitting ----
+function openSubmitPanel(){
+  const blanksOpen = [];
+  let blanksLocked = 0;
+  itemStates.forEach((s, i) => {
+    if (s.sel < 0){ if (s.locked) blanksLocked++; else blanksOpen.push(i); }
   });
-  btnNext.disabled = false;
+  const totalBlank = blanksOpen.length + blanksLocked;
+  let text = totalBlank
+    ? `${totalBlank} item${totalBlank === 1 ? ' has' : 's have'} no answer. Blank items are marked wrong.`
+    : 'All items have an answer.';
+  text += ' Once you submit, your answers are final.';
+  document.getElementById('submit-msg').textContent = text;
+
+  const chips = document.getElementById('submit-blanks');
+  chips.innerHTML = '';
+  const label = document.getElementById('submit-blanks-label');
+  if (allowBack && blanksOpen.length){
+    label.textContent = 'Tap an item number to go answer it:';
+    blanksOpen.forEach(i => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'nav-btn';
+      b.textContent = i + 1;
+      b.addEventListener('click', () => { closeSubmitPanel(); navigateTo(i); });
+      chips.appendChild(b);
+    });
+  } else {
+    label.textContent = '';
+  }
+  document.getElementById('overlay-submit').classList.remove('hidden');
+}
+function closeSubmitPanel(){
+  document.getElementById('overlay-submit').classList.add('hidden');
 }
 
-function finalizeAnswer(){
-  if (answered) return;
-  answered = true;
-  const q = activeQuestions[currentIndex];
-  const optionEls = optionsWrap.querySelectorAll('.option');
-  optionEls.forEach(el => {
-    el.disabled = true;
-    el.style.cursor = 'default';
+function finalizeAndSubmit(){
+  if (!quizInProgress) return;
+  chargeTime();
+  clearInterval(tickTimer);
+  clearTimeout(advanceTimer);
+  closeSubmitPanel();
+  if (awayStart !== null) endAway();
+  itemStates.forEach(s => { s.locked = true; });
+
+  score = 0;
+  answerLog = [];
+  activeQuestions.forEach((q, i) => {
+    const st = itemStates[i];
+    const isCorrect = st.sel === q.correct;
+    if (isCorrect) score++;
+    const limitSec = limitMsFor(q) / 1000;
+    const usedSec = Math.min(limitSec, Math.round(st.spentMs / 100) / 10);
+    answerLog.push({
+      originalIndex: q.originalIndex,
+      correct: isCorrect,
+      timeUsed: usedSec,
+      timeLimit: limitSec,
+      selectedText: st.sel >= 0 ? q.options[st.sel] : null
+    });
   });
-  const isCorrect = selectedOptionIndex === q.correct;
-  if (isCorrect) score++;
-  const timeUsed = Math.max(0, Math.min(currentQuestionTime, currentQuestionTime - timeLeft));
-  const selectedText = selectedOptionIndex >= 0 ? q.options[selectedOptionIndex] : null;
-  answerLog.push({ originalIndex: q.originalIndex, correct: isCorrect, timeUsed: timeUsed, timeLimit: currentQuestionTime, selectedText: selectedText });
+  finishQuiz();
 }
 
-function goNextAfterDelay(){
-  setTimeout(() => {
-    if (currentIndex + 1 < activeQuestions.length) showQuestion(currentIndex + 1);
-    else finishQuiz();
-  }, 700);
+btnNext.addEventListener('click', goNext);
+btnPrev.addEventListener('click', goPrev);
+document.getElementById('btn-submit-cancel').addEventListener('click', closeSubmitPanel);
+document.getElementById('btn-submit-confirm').addEventListener('click', finalizeAndSubmit);
+
+// ---- saved progress (so a refresh can resume) ----
+function persistProgress(force){
+  if (!quizInProgress || !quizMeta) return;
+  const now = Date.now();
+  if (!force && now - lastPersistAt < 2000) return;
+  lastPersistAt = now;
+  const sinceTick = Math.max(0, now - lastTickAt);
+  try{
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify({
+      v: 1,
+      slug: currentSlug,
+      label: currentQuizLabel,
+      metaUpdatedAt: quizMeta.updatedAt || '',
+      student: student,
+      order: shuffleSpec,
+      allowBack: allowBack,
+      items: itemStates.map((s, i) => {
+        const running = (i === currentIndex && !s.locked);
+        return {
+          s: s.sel,
+          l: Math.max(0, Math.round(s.leftMs - (running ? sinceTick : 0))),
+          p: Math.round(s.spentMs + (running ? Math.min(sinceTick, s.leftMs) : 0)),
+          k: s.locked ? 1 : 0
+        };
+      }),
+      cur: currentIndex,
+      leave: { count: leaveCount, away: totalAwayMs, log: leaveLog },
+      savedAt: now
+    }));
+  }catch(e){ /* storage unavailable (private mode / full): the quiz still works, it just can't resume */ }
+}
+function clearProgress(){
+  try{ localStorage.removeItem(PROGRESS_KEY); localStorage.removeItem(SEEN_KEY); }catch(e){}
+}
+function readSavedProgress(){
+  try{
+    const raw = localStorage.getItem(PROGRESS_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw);
+    if (!s || s.v !== 1 || !s.slug || !Array.isArray(s.order) || !Array.isArray(s.items)) return null;
+    if (s.order.length !== s.items.length || s.order.length === 0) return null;
+    return s;
+  }catch(e){ return null; }
 }
 
-btnNext.addEventListener('click', () => {
-  clearInterval(timerInterval);
-  finalizeAnswer();
-  if (currentIndex + 1 < activeQuestions.length) showQuestion(currentIndex + 1);
-  else finishQuiz();
-});
+async function fetchMetaForResume(slug){
+  try{
+    const res = await fetch(`${BACKEND_URL}?action=get&key=${encodeURIComponent(metaKey(slug))}`);
+    const data = await res.json();
+    if (data.value === null || data.value === undefined || data.value === '') return { notFound: true };
+    return { raw: String(data.value) };
+  }catch(e){ return { network: true }; }
+}
+
+function showResumeOverlay(state){
+  const title = document.getElementById('resume-title');
+  const msg = document.getElementById('resume-msg');
+  const btnR = document.getElementById('btn-resume');
+  const btnT = document.getElementById('btn-resume-retry');
+  document.getElementById('overlay-resume').classList.remove('hidden');
+  btnR.classList.add('hidden');
+  btnT.classList.add('hidden');
+  if (state === 'loading'){
+    title.textContent = 'Resuming your quiz...';
+    msg.textContent = 'Please wait a moment.';
+  } else if (state === 'network'){
+    title.textContent = "Can't reconnect yet";
+    msg.textContent = "We couldn't reload your quiz. Check your internet connection, then tap Try again. The clock on your current item keeps running.";
+    btnT.classList.remove('hidden');
+  } else {
+    const nm = (pendingResume && pendingResume.saved.student && pendingResume.saved.student.name) || '';
+    const first = nm.split(' ')[0];
+    title.textContent = first ? `Welcome back, ${first}` : 'Welcome back';
+    msg.textContent = "Your quiz is still in progress. Tap Resume to continue where you left off. The clock on your current item has kept running while you were away.";
+    btnR.classList.remove('hidden');
+  }
+}
+function hideResumeOverlay(){
+  document.getElementById('overlay-resume').classList.add('hidden');
+}
+
+async function tryResumeQuiz(){
+  const saved = readSavedProgress();
+  if (!saved) return;
+  if (Date.now() - (saved.savedAt || 0) > PROGRESS_MAX_AGE_MS){ clearProgress(); return; }
+  showResumeOverlay('loading');
+  const r = await fetchMetaForResume(saved.slug);
+  if (r.network){ showResumeOverlay('network'); return; }
+  let meta = null;
+  if (r.raw){ try{ meta = JSON.parse(r.raw); }catch(e){} }
+  const usable = meta && Array.isArray(meta.questions)
+    && (meta.updatedAt || '') === (saved.metaUpdatedAt || '')
+    && saved.order.every(o => meta.questions[o.o] && Array.isArray(o.p) && o.p.length === meta.questions[o.o].options.length);
+  if (!usable){
+    clearProgress();
+    hideResumeOverlay();
+    const es = document.getElementById('entry-status');
+    es.textContent = "Your earlier quiz session couldn't be resumed because the quiz was updated or removed. Please tell your teacher.";
+    es.className = "status-msg err";
+    return;
+  }
+  pendingResume = { saved, meta };
+  showResumeOverlay('ready');
+}
+
+function resumeNow(){
+  requestQuizFullscreen(); // must be the first thing, while the tap is still a fresh user gesture
+  if (!pendingResume) return;
+  const { saved, meta } = pendingResume;
+  pendingResume = null;
+
+  quizMeta = meta;
+  currentSlug = saved.slug;
+  currentQuizLabel = saved.label || '';
+  TIME_PER_QUESTION = meta.timePerQuestion || 30;
+  student = Object.assign({ name: "", grade: "", section: "", startTime: "" }, saved.student || {});
+  shuffleSpec = saved.order;
+  activeQuestions = materializeQuestions(shuffleSpec, meta.questions);
+  allowBack = saved.allowBack !== false;
+  itemStates = saved.items.map(it => ({ sel: it.s, leftMs: it.l, spentMs: it.p, locked: !!it.k }));
+  score = 0;
+  answerLog = [];
+  currentIndex = Math.min(Math.max(saved.cur || 0, 0), activeQuestions.length - 1);
+
+  const lv = saved.leave || {};
+  leaveCount = lv.count || 0;
+  totalAwayMs = lv.away || 0;
+  leaveLog = Array.isArray(lv.log) ? lv.log : [];
+  awayStart = null;
+
+  // The clock kept running while the page was closed or refreshing.
+  const now = Date.now();
+  const elapsed = Math.max(0, now - (saved.savedAt || now));
+  const cs = itemStates[currentIndex];
+  if (cs && !cs.locked){
+    const used = Math.min(elapsed, cs.leftMs);
+    cs.leftMs -= elapsed;
+    cs.spentMs += used;
+    if (cs.leftMs <= 0){ cs.leftMs = 0; cs.locked = true; }
+  }
+
+  // A refresh counts as one leave, with the time the page was actually gone.
+  let seen = 0;
+  try{ seen = Number(localStorage.getItem(SEEN_KEY)) || 0; }catch(e){}
+  const awayMs = Math.max(0, now - Math.max(seen, saved.savedAt || 0));
+  quizInProgress = true;
+  leaveCount++;
+  totalAwayMs += awayMs;
+  currentLeaveEvent = { t: new Date(now).toISOString(), item: activeQuestions[currentIndex].originalIndex + 1, type: 'refresh', ms: awayMs };
+  leaveLog.push(currentLeaveEvent);
+  lastLeaveAt = now;
+
+  hideResumeOverlay();
+  showScreen('screen-quiz');
+
+  let target = currentIndex;
+  if (itemStates[currentIndex].locked){
+    target = findNextOpenItem(currentIndex);
+    if (target === -1){ finalizeAndSubmit(); return; }
+  }
+  showItem(target);
+  startTicking();
+}
+
+document.getElementById('btn-resume').addEventListener('click', resumeNow);
+document.getElementById('btn-resume-retry').addEventListener('click', tryResumeQuiz);
 
 function animateScoreReveal(finalScore, total){
   const el = document.getElementById('score-big');
@@ -1220,6 +1697,7 @@ function animateScoreReveal(finalScore, total){
 
 async function finishQuiz(){
   quizInProgress = false;
+  clearProgress();
   exitQuizFullscreen();
   progressFill.style.width = `100%`;
   showScreen('screen-results');
@@ -1247,7 +1725,9 @@ async function finishQuiz(){
     finishTime: finishTime,
     timestamp: finishTime,
     answers: answerLog,
-    leftCount: tabSwitchCount
+    leftCount: leaveCount,
+    awayMs: totalAwayMs,
+    leaveLog: leaveLog
   };
   const ok = await storeSet(resultKey(currentSlug, key), JSON.stringify(record));
   if (ok){
@@ -1381,6 +1861,7 @@ async function openTeacherPanel(){
       document.getElementById('grade-level-select').value = meta.gradeLevel || "";
       document.getElementById('time-per-q').value = meta.timePerQuestion || 30;
       document.getElementById('access-code-input').value = meta.accessCode || "";
+      document.getElementById('allow-back-input').checked = meta.allowBack !== false;
       document.getElementById('sections-input').value = (meta.sections || []).join('\n');
       document.getElementById('questions-input').value = meta.rawText || "";
       (meta.questions || []).forEach((q, i) => {
@@ -1394,6 +1875,7 @@ async function openTeacherPanel(){
     document.getElementById('grade-level-select').value = "";
     document.getElementById('time-per-q').value = 30;
     document.getElementById('access-code-input').value = "";
+    document.getElementById('allow-back-input').checked = true;
     document.getElementById('sections-input').value = "";
     document.getElementById('questions-input').value = "";
     document.getElementById('preview-wrap').innerHTML = "";
@@ -1588,6 +2070,7 @@ async function saveQuiz(){
     gradeLevel: gradeLevel,
     timePerQuestion: parseInt(document.getElementById('time-per-q').value, 10) || 30,
     accessCode: document.getElementById('access-code-input').value.trim(),
+    allowBack: document.getElementById('allow-back-input').checked,
     sections: sections,
     questions: questions,
     rawText: text,
@@ -1657,8 +2140,9 @@ async function loadDashboard(){
     const started = r.startTime ? new Date(r.startTime).toLocaleString() : '';
     const finished = (r.finishTime || r.timestamp) ? new Date(r.finishTime || r.timestamp).toLocaleString() : '';
     const left = r.leftCount || 0;
+    const awayText = (r.awayMs || 0) >= 1000 ? ' · ' + formatDuration(r.awayMs) : '';
     const leftCell = left > 0
-      ? `<span class="flag-review">⚠ ${left}x</span>`
+      ? `<span class="flag-review" title="${escapeHtml(leaveDetailsText(r))}">⚠ ${left}x${awayText}</span>`
       : `<span class="flag-ok">—</span>`;
     html += `<tr>
       <td>${escapeHtml(r.name)}</td>
@@ -2099,9 +2583,10 @@ document.getElementById('btn-download-csv').addEventListener('click', () => {
     statusEl.className = "status-msg err";
     return;
   }
-  const header = ['Full Name','Grade','Section','Score','Total','Left Quiz (times)','Started At','Finished At'];
+  const header = ['Full Name','Grade','Section','Score','Total','Left Quiz (times)','Time Away (sec)','Leave Details','Started At','Finished At'];
   const rows = lastResults.map(r => [
     r.name, r.grade, r.section, r.score, r.total, r.leftCount || 0,
+    Math.round((r.awayMs || 0) / 1000), leaveDetailsText(r),
     r.startTime ? new Date(r.startTime).toLocaleString() : '',
     (r.finishTime || r.timestamp) ? new Date(r.finishTime || r.timestamp).toLocaleString() : ''
   ].map(csvEscape).join(','));
@@ -2142,6 +2627,9 @@ document.getElementById('btn-clear-results').addEventListener('click', async () 
   statusEl.className = "status-msg ok";
   loadDashboard();
 });
+
+renderInstructions(true);
+tryResumeQuiz();
 </script>
 </body>
 </html>
